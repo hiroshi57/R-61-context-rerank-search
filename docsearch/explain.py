@@ -21,6 +21,16 @@ def _snippet(text: str, terms, width: int = 60) -> str:
     return text[:width].replace("\n", " ") + "…"
 
 
+def _concept_surfaces_in_text(text: str, concept_ids) -> list:
+    """Find synonym surfaces present in the text for snippet alignment."""
+    found = []
+    for group_id in concept_ids:
+        for surface in SYNONYM_GROUPS.get(group_id, []):
+            if surface in text:
+                found.append(surface)
+    return found
+
+
 def explain(query: str, r: RerankedChunk) -> Dict:
     reasons = []
     if r.matched_terms:
@@ -30,11 +40,14 @@ def explain(query: str, r: RerankedChunk) -> Dict:
         reasons.append(f"同義概念で一致(キーワード不一致でも該当): {', '.join(labels)}")
     if not reasons:
         reasons.append("文脈ベクトルの類似のみで一致")
+    snippet_terms = list(r.matched_terms) + _concept_surfaces_in_text(
+        r.chunk.text, r.matched_concepts
+    )
     return {
         "doc_id": r.chunk.doc_id,
         "title": r.chunk.title,
         "rerank_score": round(r.rerank_score, 4),
         "vector_score": round(r.vector_score, 4),
         "reasons": reasons,
-        "snippet": _snippet(r.chunk.text, r.matched_terms or [query]),
+        "snippet": _snippet(r.chunk.text, snippet_terms or [query]),
     }
