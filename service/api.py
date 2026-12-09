@@ -2,15 +2,24 @@
 `uvicorn service.api:app --reload`
 """
 from docsearch import SearchEngine
+import threading
 from .db import ServiceDB
 from .report_html import build_html_report
 
 DB = ServiceDB(":memory:")
+_ENGINES: dict[str, SearchEngine] = {}
+_ENGINE_LOCK = threading.Lock()
 
 
 def _engine(tenant: str) -> SearchEngine:
-    docs = DB.get_docs(tenant)
-    return SearchEngine().build(docs) if docs else None
+    with _ENGINE_LOCK:
+        if tenant in _ENGINES:
+            return _ENGINES[tenant]
+        docs = DB.get_docs(tenant)
+        if not docs:
+            return None
+        _ENGINES[tenant] = SearchEngine().build(docs)
+        return _ENGINES[tenant]
 
 
 def create_app():  # pragma: no cover
@@ -36,8 +45,10 @@ def create_app():  # pragma: no cover
 
     @app.post("/v1/docs")
     def add_docs(body: DocsIn, t: str = Depends(tenant)):
-        for d in body.docs:
-            DB.add_doc(t, d["doc_id"], d.get("title", d["doc_id"]), d.get("text", ""))
+        with _ENGINE_LOCK:
+            for d in body.docs:
+                DB.add_doc(t, d["doc_id"], d.get("title", d["doc_id"]), d.get("text", ""))
+            _ENGINES.pop(t, None)
         return {"added": len(body.docs)}
 
     @app.post("/v1/search")
