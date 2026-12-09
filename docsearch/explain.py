@@ -8,7 +8,7 @@ from .reranker import RerankedChunk
 
 _CONCEPT_LABEL = {
     "cancel": "解約・キャンセル", "deadline": "納期・期限", "fee": "料金・費用",
-    "confidential": "秘密保持", "renew": "更新・継続", "inspect": "検収",
+    "confidential": "秘密保持", "renew": "更新・自動更新", "inspect": "検収",
 }
 
 
