@@ -4,6 +4,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import pytest  # noqa: E402
+from concurrent.futures import ThreadPoolExecutor  # noqa: E402
 
 from service.db import ServiceDB  # noqa: E402
 from service.report_html import build_html_report  # noqa: E402
@@ -27,6 +28,37 @@ def test_tenant_isolation():
     db = ServiceDB(":memory:")
     db.add_doc("t-a", "saas", "SaaS利用契約書", "解約条項")
     assert db.get_docs("t-b") == []
+
+
+def test_concurrent_inserts_are_serialized():
+    db = ServiceDB(":memory:")
+    workers, per_worker = 8, 200
+
+    def insert(worker):
+        for i in range(per_worker):
+            db.add_doc("parallel", f"{worker}-{i}", "memo", "body")
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        list(pool.map(insert, range(workers)))
+    assert len(db.get_docs("parallel")) == workers * per_worker
+
+
+def test_engine_cache_and_invalidation(monkeypatch):
+    from service import api
+
+    db = ServiceDB(":memory:")
+    monkeypatch.setattr(api, "DB", db)
+    api._ENGINES.clear()
+    db.add_doc("cache-test", "first", "first", "契約情報")
+    first = api._engine("cache-test")
+    assert api._engine("cache-test") is first
+
+    db.add_doc("cache-test", "second", "second", "追加文書")
+    api._ENGINES.pop("cache-test", None)  # add_docs が行う無効化
+    rebuilt = api._engine("cache-test")
+    assert rebuilt is not first
+    assert "second" in rebuilt.ranked_doc_ids("追加文書", top_k=5)
+    api._ENGINES.pop("cache-test", None)
 
 
 def test_html_report():

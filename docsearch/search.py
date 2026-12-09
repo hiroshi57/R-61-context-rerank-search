@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import List
 
 from .embed import Embedder
-from .explain import explain
+from .explain import _snippet, explain
 from .loader import Chunk, Doc, chunk_text
 from .reranker import Reranker
 from .vectorstore import VectorStore
@@ -34,6 +34,22 @@ class SearchEngine:
         candidates = self.store.search(query, top_n=fetch)
         if doc_type is not None:
             candidates = [c for c in candidates if c.chunk.doc_type == doc_type][:top_n]
+        # Only use literal matching when the normal retrieval pipeline found nothing.
+        if not candidates:
+            needle = query.strip()
+            if needle:
+                matches = [c for c in self._chunks
+                           if (doc_type is None or c.doc_type == doc_type)
+                           and needle in c.title + "\n" + c.text]
+                matches.sort(key=lambda c: (c.title, c.doc_id, c.chunk_id))
+                matches = matches[:top_k]
+                if not rerank:
+                    return [{"doc_id": c.doc_id, "title": c.title, "doc_type": c.doc_type,
+                             "score": 0.0} for c in matches]
+                return [{"doc_id": c.doc_id, "title": c.title, "rerank_score": 0.0,
+                         "vector_score": 0.0,
+                         "reasons": ["部分一致でヒット（短いクエリのフォールバック）"],
+                         "snippet": _snippet(c.text, [needle])} for c in matches]
         if not rerank:
             # ベクトルのみ(評価比較用)
             return [{"doc_id": s.chunk.doc_id, "title": s.chunk.title, "doc_type": s.chunk.doc_type,

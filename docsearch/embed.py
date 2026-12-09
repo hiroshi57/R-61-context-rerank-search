@@ -21,8 +21,8 @@ SYNONYM_GROUPS = {
     "deadline": ["納期", "納入期限", "締切", "締め切り", "期日", "納品期限"],
     "fee": ["料金", "利用料", "費用", "月額", "価格", "対価"],
     "confidential": ["秘密", "機密", "守秘", "秘密保持", "非公開"],
-    "renew": ["更新", "自動更新", "継続", "延長"],
-    "inspect": ["検収", "受入検査", "検品", "確認完了"],
+    "renew": ["更新", "自動更新", "延長"],
+    "inspect": ["検収", "受入検査", "検品"],
 }
 _SURFACE_TO_GROUP = {s: gid for gid, surfaces in SYNONYM_GROUPS.items() for s in surfaces}
 

@@ -38,7 +38,52 @@ def test_search_returns_explanations():
     assert results[0]["doc_id"] == "nda"
 
 
+def test_single_character_query_falls_back_to_substring():
+    engine = _engine()
+    results = engine.search("秘", top_k=3)
+    assert results and "nda" in [r["doc_id"] for r in results]
+    assert "nda" in engine.ranked_doc_ids("秘", top_k=3)
+    assert "部分一致でヒット（短いクエリのフォールバック）" in results[0]["reasons"]
+
+
+def test_normal_query_does_not_use_substring_fallback(monkeypatch):
+    engine = _engine()
+    calls = []
+    original = engine.store.search
+
+    def tracked(*args, **kwargs):
+        result = original(*args, **kwargs)
+        calls.append(len(result))
+        return result
+
+    monkeypatch.setattr(engine.store, "search", tracked)
+    results = engine.search("秘密情報の取り扱い", top_k=3)
+    assert results[0]["doc_id"] == "nda"
+    assert len(calls) == 1 and calls[0] > 0
+    assert all("部分一致でヒット（短いクエリのフォールバック）" not in r["reasons"]
+               for r in results)
+
+
+def test_common_synonym_surfaces_do_not_create_false_concepts():
+    from docsearch.loader import Doc
+    from docsearch.reranker import _concepts
+
+    engine = SearchEngine().build([
+        Doc("renewal_clause", "契約更新条項", "契約は期間満了時に自動更新される。", "契約書"),
+        Doc("ops_memo", "運用改善メモ",
+            "改善は継続。確認完了を毎朝レビューする。", "その他"),
+    ])
+    results = engine.search("検収の受入検査はいつ行うか", top_k=5)
+    assert "ops_memo" not in [r["doc_id"] for r in results]
+    renewal = engine.search("契約の自動更新について知りたい", top_k=5)
+    ops = [r for r in renewal if r["doc_id"] == "ops_memo"]
+    assert "renew" not in _concepts("改善は継続。確認完了を毎朝レビューする。")
+    assert all("同義概念で一致(キーワード不一致でも該当): 更新・自動更新" not in r["reasons"]
+               for r in ops)
+
+
 def test_rerank_improves_over_vector_only():
+    # data/ の5クエリに対する固定フィクスチャの回帰ガードであり、統計的な一般化の証明ではない。
     result = run_eval()
     vo = result["vector_only"]
     wr = result["with_rerank"]

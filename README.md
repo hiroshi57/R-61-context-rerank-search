@@ -7,8 +7,8 @@ RAG 構成（**埋め込み → ベクトル検索 → リランキング**）�
 
 1. **根拠説明生成** — 各ヒットに「なぜ一致したか」（一致したクエリ語／同義概念／抜粋）を付与。
    ブラックボックスな類似度スコアだけでなく、人間が検索結果を検証できる。
-2. **精度 eval を標準同梱** — `eval/testset.jsonl`（クエリ×正解文書）と `evaluate.py` により
-   **recall@k / MRR / nDCG** を計測し、**ベクトルのみ vs +リランク**を常時比較できる。
+2. **回帰・スモークテスト同梱** — `eval/testset.jsonl`（5クエリ×6文書）と `evaluate.py` により
+   **recall@k / MRR / nDCG** を計測し、ベクトルのみとリランクの方向性を確認する小規模な回帰ハーネス。
 3. **キーワード非依存** — 類義語グループ展開（例: 解約＝解除＝キャンセル、納期＝納入期限）を
    埋め込みに組み込み、語が一致しなくても同義文書をヒットさせる。
 
@@ -40,6 +40,7 @@ cd frontend && npm install && npm run dev     # or: open frontend/standalone.htm
 - 埋め込み→検索→リランキング（差別化コア）＋ **根拠説明** ＋ **eval同梱**
 - **メタデータ構造化フィルタ**（`doc_type`: 契約書/議事録）= 真のハイブリッド検索
 - **eval拡張**: recall@k / **precision@k** / MRR / nDCG ＋ **クエリ別内訳**
+- **evalの位置づけ**: 小規模な回帰・スモークテスト
 - **CLI**（`python -m docsearch`）/ 検索API（FastAPI）
 
 ## クイックスタート
@@ -48,9 +49,14 @@ cd frontend && npm install && npm run dev     # or: open frontend/standalone.htm
 python demo.py                 # 文脈類似検索 + 根拠説明 + 精度評価
 python -m docsearch --query "契約 解約" --doc-type 契約書   # CLI(構造化フィルタ)
 python -m eval.evaluate        # vector-only vs +rerank の指標比較
-python -m pytest -q            # テスト16件相当(外部依存なし)
+python -m pytest -q            # テスト一式
 uvicorn api.search_api:app --reload   # 検索API
 ```
+
+## 評価の限界
+
+評価セットは5クエリと6文書で統計的に小さく、指標は変更による方向性を確認するためのものです。
+一般化性能の統計的根拠ではありません。必要に応じて、今後クエリと文書を拡充できます。
 
 ## 構成
 
