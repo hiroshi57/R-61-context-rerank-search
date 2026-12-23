@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import List
 
 from .embed import Embedder
-from .explain import explain
+from .explain import _snippet, explain
 from .loader import Chunk, Doc, chunk_text
 from .reranker import Reranker
 from .vectorstore import VectorStore
@@ -38,6 +38,25 @@ class SearchEngine:
             # ベクトルのみ(評価比較用)
             return [{"doc_id": s.chunk.doc_id, "title": s.chunk.title, "doc_type": s.chunk.doc_type,
                      "score": round(s.score, 4)} for s in candidates[:top_k]]
+        if not candidates:
+            # 短いクエリで n-gram 候補が作れない場合だけ全文部分一致で補完する。
+            matches = []
+            for chunk in self._chunks:
+                if doc_type is not None and chunk.doc_type != doc_type:
+                    continue
+                text = chunk.title + "\n" + chunk.text
+                count = text.count(query)
+                if query and count:
+                    matches.append({
+                        "doc_id": chunk.doc_id,
+                        "title": chunk.title,
+                        "rerank_score": round(min(count, 10) / 100.0, 4),
+                        "vector_score": 0.0,
+                        "reasons": [f"部分一致（短いクエリのため全文部分一致で補完）: {query}"],
+                        "snippet": _snippet(text, [query]),
+                    })
+            matches.sort(key=lambda result: result["rerank_score"], reverse=True)
+            return matches[:top_k]
         reranked = self.reranker.rerank(query, candidates)
         return [explain(query, r) for r in reranked[:top_k]]
 

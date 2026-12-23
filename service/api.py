@@ -6,11 +6,19 @@ from .db import ServiceDB
 from .report_html import build_html_report
 
 DB = ServiceDB(":memory:")
+_ENGINE_CACHE: dict[str, SearchEngine] = {}
+# 同時並行アクセスは未対応（既知の制限・本対応のスコープ外）。
 
 
 def _engine(tenant: str) -> SearchEngine:
+    if tenant in _ENGINE_CACHE:
+        return _ENGINE_CACHE[tenant]
     docs = DB.get_docs(tenant)
-    return SearchEngine().build(docs) if docs else None
+    if not docs:
+        return None
+    engine = SearchEngine().build(docs)
+    _ENGINE_CACHE[tenant] = engine
+    return engine
 
 
 def create_app():  # pragma: no cover
@@ -38,6 +46,8 @@ def create_app():  # pragma: no cover
     def add_docs(body: DocsIn, t: str = Depends(tenant)):
         for d in body.docs:
             DB.add_doc(t, d["doc_id"], d.get("title", d["doc_id"]), d.get("text", ""))
+        if body.docs:
+            _ENGINE_CACHE.pop(t, None)
         return {"added": len(body.docs)}
 
     @app.post("/v1/search")
