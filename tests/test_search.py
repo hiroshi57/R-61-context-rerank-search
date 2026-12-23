@@ -39,6 +39,7 @@ def test_search_returns_explanations():
 
 
 def test_rerank_improves_over_vector_only():
+    """この5ケース固有の回帰ガードであり、一般化改善の証明ではない。"""
     result = run_eval()
     vo = result["vector_only"]
     wr = result["with_rerank"]
